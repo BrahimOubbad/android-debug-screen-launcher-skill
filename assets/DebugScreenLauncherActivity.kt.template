@@ -1,0 +1,34 @@
+package <applicationId>.debug
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+
+/**
+ * Debug-only entry point that opens <Screen> directly, skipping production navigation.
+ *
+ * ```
+ * adb shell am start -n <applicationId>/.debug.Debug<Screen>LauncherActivity
+ * ```
+ */
+class Debug<Screen>LauncherActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Copy only the startup setup needed by the target screen from the main Activity:
+        // - load the Activity-scoped DI module here and unload it in onDestroy
+        // - installSplashScreen() / enableEdgeToEdge() when the app uses them
+        // - wrap content in the same theme and layout-direction provider
+
+        installSplashScreen()
+        enableEdgeToEdge()
+        setContent {
+            // Replace with the target composable/graph and required callbacks.
+            // For a graph whose back action would leave an empty stack, use:
+            // onBackClick = ::finish
+            TargetScreen()
+        }
+    }
+}
