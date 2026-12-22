@@ -1,0 +1,48 @@
+package <applicationId>.debug
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+
+/**
+ * Debug-only entry point that opens <Screen> directly, skipping production navigation.
+ *
+ * ```
+ * adb shell am start -n <applicationId>/.debug.Debug<Screen>LauncherActivity
+ * ```
+ */
+class Debug<Screen>LauncherActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Match the main Activity's base class when needed:
+        // - AppCompatActivity when using AppCompat theme, AndroidX Fragments, or Toolbar/Menu APIs
+        // - FragmentActivity for AndroidX Fragment hosting without AppCompat
+        // - ComponentActivity for plain Views or Compose
+        //
+        // Copy only the startup setup needed by the target screen from the main Activity:
+        // - load the Activity-scoped DI module here and unload it in onDestroy
+        // - installSplashScreen() / enableEdgeToEdge() when the app uses them
+        // - initialize ViewBinding/DataBinding the same way as production
+
+        installSplashScreen()
+        enableEdgeToEdge()
+
+        // Option A: host an XML layout directly:
+        // setContentView(R.layout.activity_target)
+        // binding = ActivityTargetBinding.inflate(layoutInflater)
+        // setContentView(binding.root)
+
+        // Option B: host a Fragment inside a container:
+        // setContentView(R.layout.debug_fragment_container)
+        // if (savedInstanceState == null) {
+        //     supportFragmentManager.commit {
+        //         replace(R.id.debug_fragment_container, TargetFragment())
+        //     }
+        // }
+
+        // Option C: start an existing Activity directly:
+        // startActivity(Intent(this, TargetActivity::class.java))
+    }
+}

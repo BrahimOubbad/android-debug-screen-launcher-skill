@@ -1,6 +1,6 @@
 # Implementation patterns
 
-## 1. Activity-based app
+## 1. XML Views: launch an existing Activity
 
 If the target screen is already an Activity, launch it directly:
 
@@ -24,7 +24,55 @@ class DebugTargetLauncherActivity : ComponentActivity() {
 Use a translucent theme only when the launcher finishes immediately. If the target Activity needs a
 logged-in state or injected globals, copy the same initialization or pass it through a debug fixture.
 
-## 2. Compose single-Activity app
+## 2. XML Views: host a layout directly
+
+When a single Activity owns several XML layouts, create a debug Activity that inflates the target
+layout. Use the same base class and theme as the main Activity.
+
+```kotlin
+class DebugTargetLauncherActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val binding = ActivityTargetBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        binding.backButton.setOnClickListener { finish() }
+    }
+}
+```
+
+Match ViewBinding/DataBinding setup, DI initialization, and toolbar/menu wiring from the main Activity.
+Use `AppCompatActivity` when the layout needs AppCompat widgets/theme; otherwise `ComponentActivity`
+is enough for plain Views.
+
+## 3. XML Views: host a Fragment
+
+For a Fragment normally attached by a parent Activity, create a debug Activity with a container and
+attach the target Fragment. Use `AppCompatActivity` or `FragmentActivity` so
+`supportFragmentManager` is available.
+
+```kotlin
+class DebugTargetLauncherActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.debug_fragment_container)
+        if (savedInstanceState == null) {
+            supportFragmentManager.commit {
+                setReorderingAllowed(true)
+                replace(R.id.debug_fragment_container, TargetFragment())
+            }
+        }
+    }
+}
+```
+
+Add `src/debug/res/layout/debug_fragment_container.xml` with a `FragmentContainerView` if the app
+has no reusable container layout, or create the container programmatically with
+`FragmentContainerView(this)`. Pass Fragment arguments if production requires them.
+
+Avoid modifying the production navigation graph or adding extras to the main Activity when a
+debug-only host can host the Fragment directly.
+
+## 4. Compose single-Activity app
 
 Host the target composable or navigation graph directly inside the debug Activity. Keep the same
 theme, DI setup, edge-to-edge, and layout direction as the main Activity.
@@ -46,14 +94,14 @@ Avoid modifying the production `NavHost` start destination. If the graph is norm
 provider that loads ViewModels or app state, include that provider or create a small debug-only
 wrapper in `src/debug`.
 
-## 3. Compose Navigation with a start destination
+## 5. Compose Navigation with a start destination
 
 If the production `App()` accepts a start route, pass the target route from the debug Activity in
 the same way as production. If it does not, prefer hosting the target graph directly over adding a
 production parameter. If a parameter is necessary, keep it optional with the production default and
 tell the user that file is now a real tracked change.
 
-## 4. Multi-module or Kotlin Multiplatform Android app
+## 6. Multi-module or Kotlin Multiplatform Android app
 
 The Android app module may only contain thin Activities calling a shared Compose `App()`. The debug
 Activity can live in `<appModule>/src/debug/java/...` and call a public shared graph/composable,
@@ -71,7 +119,7 @@ General pattern:
 - The Android Studio run configuration uses a specific-activity launch with
   `SKIP_ACTIVITY_VALIDATION=true`.
 
-## 5. Multiple debug screens
+## 7. Multiple debug screens
 
 Create one Activity per screen for clarity, or one debug router with an intent extra:
 
@@ -83,9 +131,10 @@ val destination = intent.getStringExtra("destination") ?: DebugDestination.Home.
 
 Keep the router exported and debug-only. Document one adb command per destination.
 
-## 6. Verification checklist
+## 8. Verification checklist
 
-- [ ] Debug activity extends `ComponentActivity` (or another Android Activity type).
+- [ ] Debug activity extends `ComponentActivity`, `AppCompatActivity`, or the project's matching base
+      Activity.
 - [ ] `android:exported="true"` is in `src/debug/AndroidManifest.xml`.
 - [ ] Activity class exists under `src/debug/` and is compiled into the debug variant.
 - [ ] Run configuration uses the correct Gradle module and fully qualified activity class.

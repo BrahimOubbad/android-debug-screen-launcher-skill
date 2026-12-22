@@ -1,6 +1,6 @@
 ---
 name: android-debug-screen-launcher
-description: Creates a debug-only Android launcher that opens a chosen screen directly, skipping splash, login, onboarding, or home, without changing the production entry point. Use when the user wants a debug shortcut, wants Android Studio Run to open a specific screen, wants to skip navigation while debugging UI, or references an app/src/debug folder, specific activity run configuration, or adb launch command for a screen. Works for Activity, Fragment, and Compose single-activity apps, including Kotlin Multiplatform Android apps.
+description: Creates a debug-only Android launcher that opens a chosen screen directly, skipping splash, login, onboarding, or home, without changing the production entry point. Use when the user wants a debug shortcut, wants Android Studio Run to open a specific screen, wants to skip navigation while debugging UI, or references an app/src/debug folder, specific activity run configuration, or adb launch command for a screen. Works for Activity, XML View, Fragment, and Compose single-activity apps, including Kotlin Multiplatform Android apps.
 compatibility: Android Gradle project with a debuggable build type and access to the Android app module.
 metadata:
   keywords:
@@ -33,12 +33,15 @@ Before editing, find:
 
 - Android app module path, namespace, and `applicationId` (`settings.gradle*`,
   `app/build.gradle*`, `android-*.kts`, manifest).
-- Whether the project uses **Activities/Fragments** or a **Compose single-Activity + navigation graph**.
+- Whether the project uses **XML Views/Activities/Fragments** or a **Compose single-Activity +
+  navigation graph**, or a hybrid.
 - Existing debug source set (`src/debug/java`, `src/debug/kotlin`, `src/debug/AndroidManifest.xml`).
-- Main Activity startup setup: DI modules, `installSplashScreen`, edge-to-edge, theme, and
-  language/layout-direction wrappers.
+- Main Activity type and startup setup: `ComponentActivity` vs `AppCompatActivity`/`FragmentActivity`,
+  DI modules, `installSplashScreen`, edge-to-edge, theme, language/layout-direction wrappers, and
+  ViewBinding/DataBinding setup when present.
 - Target screen entry point:
   - Activity: class name and required Intent extras.
+  - XML layout/Fragment: layout resource, Fragment class, container setup, and required arguments.
   - Compose screen/graph: public composable, route, required callbacks, ViewModel/DI assumptions,
     and whether it provides its own theme.
 - Android Studio module name in `.idea/workspace.xml` or `.idea/gradle.xml` when creating the run
@@ -50,22 +53,29 @@ user explicitly wants test data.
 
 ### 2. Choose the smallest approach
 
-1. **Target is an Activity (or Fragment host):** create a debug `Debug<Screen>LauncherActivity` that
-   starts the target Activity directly, optionally forwarding extras.
-2. **Compose screen or navigation graph is publicly callable:** create a debug Activity that hosts
+1. **Target is an Activity:** create a debug `Debug<Screen>LauncherActivity` that starts the target
+   Activity directly, optionally forwarding extras. Use this for XML Views and Compose Activities
+   alike.
+2. **Target is an XML View screen or Fragment inside a single Activity:** create a debug Activity
+   that uses the same base class and theme as the main Activity (`AppCompatActivity` when AndroidX
+   Fragments/AppCompat theme are used, otherwise `ComponentActivity`). Inflate the target XML layout
+   with `setContentView(...)`, initialize ViewBinding/bindings as production does, or attach the target
+   Fragment to a `FragmentContainerView`. Use `finish()` for back actions.
+3. **Compose screen or navigation graph is publicly callable:** create a debug Activity that hosts
    the target composable/graph directly. Copy only the required startup setup from the main
    Activity (DI, theme, edge-to-edge, layout direction). Wrap the graph in the same theme it uses in
    production. Provide minimal callbacks (`finish()`, no-op, or debug equivalents).
-3. **Screen is part of a Compose app with a start-route parameter:** host the app/graph directly from
+4. **Screen is part of a Compose app with a start-route parameter:** host the app/graph directly from
    the debug Activity if that API is public. If adding an optional start-route parameter is truly
    necessary, keep it a small parameterized API change and tell the user it will appear in Git.
    For local-only debug work, avoid changing production files.
-4. **Screen needs private dependencies or deep state:** propose the smallest injectable entry hook
+5. **Screen needs private dependencies or deep state:** propose the smallest injectable entry hook
    and confirm before touching production code.
 
-For single-Activity Compose apps, launching the screen's graph directly is usually cleaner than
-altering the global back stack. If a "back" action would have nowhere to go, use `finish()` or add a
-debug-only fallback.
+For Compose single-Activity apps, launching the screen's graph directly is usually cleaner than
+altering the global back stack. For XML/Fragment apps, prefer hosting the target layout/Fragment
+directly over adding a production deep-link or extra. If a "back" action would have nowhere to go,
+use `finish()` or add a debug-only fallback.
 
 ### 3. Create debug-only files
 
@@ -94,9 +104,10 @@ Create:
 - Reuse the app theme and startup behavior so the debug screen looks like production.
 - Keep the class name, package, and adb command in a short KDoc comment.
 
-Use `assets/DebugScreenLauncherActivity.kt.template` and
-`assets/AndroidManifest.xml.template` as starting points. See `references/patterns.md` for Activity,
-Compose, and multi-screen examples.
+Use `assets/DebugScreenLauncherActivity.kt.template` for Compose hosting,
+`assets/DebugScreenLauncherViewActivity.kt.template` for XML Views/Fragments, and
+`assets/AndroidManifest.xml.template` as starting points. See `references/patterns.md` for
+Activity, XML Views/Fragment, Compose, and multi-screen examples.
 
 ### 4. Add an Android Studio run configuration
 
@@ -166,13 +177,15 @@ Tell the user:
 ## Rules and pitfalls
 
 - Do not change the production launcher Activity or release behavior for a local debug shortcut.
-- Do not use `Theme.Translucent.NoTitleBar` when the debug Activity itself hosts Compose/UI content;
-  it is only for launchers that immediately start another Activity and finish. Use the app theme so
-  the screen renders normally.
+- Do not use `Theme.Translucent.NoTitleBar` when the debug Activity itself hosts Compose/XML UI
+  content; it is only for launchers that immediately start another Activity and finish. Use the app
+  theme so the screen renders normally.
+- For XML Views/Fragments, match the main Activity's base class and AppCompat/Material theme; using
+  `ComponentActivity` with an AppCompat theme or support Fragment can fail at runtime.
 - Do not leave an empty back stack. If the debug host is a navigation graph, either start from a
   root route underneath it or make the graph's exit callback `finish()`.
-- Do not forget DI setup; a screen that works in production may need the Activity-scoped graph or
-  entry point loaded before Compose content renders.
+- Do not forget DI/binding setup; a screen that works in production may need the Activity-scoped
+  graph, ViewBinding initialization, or entry point loaded before UI content renders.
 - Do not commit secrets, generated images, or test credentials.
 - Prefer small reused helpers for startup setup when a project already has them; otherwise keep the
   debug Activity self-contained so deleting the debug folder removes all changes.
