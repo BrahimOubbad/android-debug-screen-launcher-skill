@@ -29,24 +29,3 @@ The skill inspects the project, picks an Activity or Compose screen entry point,
 verifies the debug build.
 
 See `SKILL.md` for the full workflow and `references/patterns.md` for implementation examples.
-
-## Publish to GitHub
-
-From this folder:
-
-```bash
-git init
-git add .
-git commit -m "feat: add android debug screen launcher skill"
-gh repo create android-debug-screen-launcher-skill --public --source=. --remote=origin --push
-```
-
-Or create the repository in GitHub first, add its remote, and push:
-
-```bash
-git remote add origin git@github.com:<user>/android-debug-screen-launcher-skill.git
-git branch -M main
-git push -u origin main
-```
-
-Then share the repository URL or the raw `SKILL.md` with any agent that supports skills.
